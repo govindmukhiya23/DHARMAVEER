@@ -1,13 +1,20 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { CheckCircle, ExternalLink, Clock, RefreshCw, Globe } from 'lucide-react'
+import { CheckCircle, ExternalLink, Clock, RefreshCw, Globe, Calendar, Filter } from 'lucide-react'
 import { rssAPI, gdeltAPI } from '../services/monitoringAPI'
 
 const RealPostsPage = () => {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [realPosts, setRealPosts] = useState([])
+  const [filteredPosts, setFilteredPosts] = useState([])
   const [error, setError] = useState(null)
+  
+  // Date filter states
+  const [dateFilter, setDateFilter] = useState('all')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
+  const [showDatePicker, setShowDatePicker] = useState(false)
 
   const fetchRealPosts = async (isRefresh = false) => {
     try {
@@ -60,10 +67,11 @@ const RealPostsPage = () => {
         posts.push(...gdeltPosts)
       }
 
-      // Sort by confidence
-      posts.sort((a, b) => b.confidence - a.confidence)
+      // Sort by date (latest first)
+      posts.sort((a, b) => new Date(b.analyzed_at) - new Date(a.analyzed_at))
 
       setRealPosts(posts.length > 0 ? posts : getDemoPosts())
+      setFilteredPosts(posts.length > 0 ? posts : getDemoPosts())
     } catch (err) {
       console.error('Error fetching real posts:', err)
       setError('Failed to fetch data. Using demo posts.')
@@ -88,6 +96,62 @@ const RealPostsPage = () => {
       platform: 'demo'
     }
   ]
+
+  // Filter posts by date
+  const applyDateFilter = (posts, filter, start, end) => {
+    const now = new Date()
+    let filtered = [...posts]
+
+    switch (filter) {
+      case 'today':
+        const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+        filtered = posts.filter(p => new Date(p.analyzed_at) >= todayStart)
+        break
+      case 'week':
+        const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
+        filtered = posts.filter(p => new Date(p.analyzed_at) >= weekAgo)
+        break
+      case 'month':
+        const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
+        filtered = posts.filter(p => new Date(p.analyzed_at) >= monthAgo)
+        break
+      case 'custom':
+        if (start) {
+          const startDate = new Date(start)
+          filtered = filtered.filter(p => new Date(p.analyzed_at) >= startDate)
+        }
+        if (end) {
+          const endDate = new Date(end)
+          endDate.setHours(23, 59, 59, 999)
+          filtered = filtered.filter(p => new Date(p.analyzed_at) <= endDate)
+        }
+        break
+      default:
+        break
+    }
+
+    return filtered
+  }
+
+  useEffect(() => {
+    const filtered = applyDateFilter(realPosts, dateFilter, startDate, endDate)
+    setFilteredPosts(filtered)
+  }, [realPosts, dateFilter, startDate, endDate])
+
+  const formatRelativeTime = (dateString) => {
+    const date = new Date(dateString)
+    const now = new Date()
+    const diffMs = now - date
+    const diffMins = Math.floor(diffMs / 60000)
+    const diffHours = Math.floor(diffMs / 3600000)
+    const diffDays = Math.floor(diffMs / 86400000)
+
+    if (diffMins < 1) return 'Just now'
+    if (diffMins < 60) return `${diffMins}m ago`
+    if (diffHours < 24) return `${diffHours}h ago`
+    if (diffDays < 7) return `${diffDays}d ago`
+    return date.toLocaleDateString()
+  }
 
   useEffect(() => {
     fetchRealPosts()
@@ -124,10 +188,86 @@ const RealPostsPage = () => {
             Refresh
           </button>
           <div className="text-right">
-            <div className="text-2xl font-bold text-success-500">{realPosts.length}</div>
+            <div className="text-2xl font-bold text-success-500">{filteredPosts.length}</div>
             <div className="text-sm text-slate-400">Verified articles</div>
           </div>
         </div>
+      </div>
+
+      {/* Date Filter Section */}
+      <div className="card">
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="flex items-center gap-2 text-slate-400">
+            <Filter className="h-4 w-4" />
+            <span className="text-sm font-medium">Filter by Date:</span>
+          </div>
+          
+          <div className="flex flex-wrap gap-2">
+            {[
+              { value: 'all', label: 'All Time' },
+              { value: 'today', label: 'Today' },
+              { value: 'week', label: 'Last 7 Days' },
+              { value: 'month', label: 'Last 30 Days' },
+              { value: 'custom', label: 'Custom Range' }
+            ].map((option) => (
+              <button
+                key={option.value}
+                onClick={() => {
+                  setDateFilter(option.value)
+                  if (option.value !== 'custom') setShowDatePicker(false)
+                  if (option.value === 'custom') setShowDatePicker(true)
+                }}
+                className={`px-3 py-1.5 text-sm rounded-lg transition-colors ${
+                  dateFilter === option.value
+                    ? 'bg-success-600 text-white'
+                    : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+
+          {showDatePicker && (
+            <div className="flex items-center gap-3 ml-auto">
+              <div className="flex items-center gap-2">
+                <label className="text-xs text-slate-400">From:</label>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="bg-slate-700 text-white text-sm px-3 py-1.5 rounded-lg border border-slate-600 focus:border-success-500 focus:outline-none"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="text-xs text-slate-400">To:</label>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="bg-slate-700 text-white text-sm px-3 py-1.5 rounded-lg border border-slate-600 focus:border-success-500 focus:outline-none"
+                />
+              </div>
+              <button
+                onClick={() => { setStartDate(''); setEndDate('') }}
+                className="text-xs text-slate-400 hover:text-white"
+              >
+                Clear
+              </button>
+            </div>
+          )}
+        </div>
+        
+        {dateFilter !== 'all' && (
+          <div className="mt-3 pt-3 border-t border-slate-700 text-sm text-slate-400">
+            Showing {filteredPosts.length} of {realPosts.length} articles
+            {dateFilter === 'today' && ' from today'}
+            {dateFilter === 'week' && ' from the last 7 days'}
+            {dateFilter === 'month' && ' from the last 30 days'}
+            {dateFilter === 'custom' && startDate && ` from ${startDate}`}
+            {dateFilter === 'custom' && endDate && ` to ${endDate}`}
+          </div>
+        )}
       </div>
 
       {error && (
@@ -137,7 +277,19 @@ const RealPostsPage = () => {
       )}
 
       <div className="space-y-4">
-        {realPosts.map((post) => (
+        {filteredPosts.length === 0 ? (
+          <div className="card text-center py-12">
+            <Calendar className="h-12 w-12 text-slate-500 mx-auto mb-4" />
+            <p className="text-slate-400">No articles found for the selected date range</p>
+            <button
+              onClick={() => setDateFilter('all')}
+              className="mt-4 text-success-500 hover:text-success-400"
+            >
+              Show all articles
+            </button>
+          </div>
+        ) : (
+          filteredPosts.map((post) => (
           <Link
             key={post.id}
             to={`/post/${post.id}`}
@@ -152,9 +304,17 @@ const RealPostsPage = () => {
                 <Globe className="h-3 w-3" />
                 {post.source} • {post.platform}
               </span>
-              <div className="flex items-center gap-1 text-xs text-slate-500 ml-auto">
+              <div className="flex items-center gap-2 text-xs text-slate-500 ml-auto">
                 <Clock className="h-3 w-3" />
-                {new Date(post.analyzed_at).toLocaleString()}
+                <span className="text-success-400 font-medium">{formatRelativeTime(post.analyzed_at)}</span>
+                <span className="text-slate-600">•</span>
+                <span>{new Date(post.analyzed_at).toLocaleDateString('en-US', { 
+                  month: 'short', 
+                  day: 'numeric',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit'
+                })}</span>
               </div>
             </div>
             
@@ -189,7 +349,8 @@ const RealPostsPage = () => {
               )}
             </div>
           </Link>
-        ))}
+        ))
+        )}
       </div>
     </div>
   )
