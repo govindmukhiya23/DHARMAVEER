@@ -26,8 +26,8 @@ FACT_CHECK_FEEDS = [
     FeedSource("Snopes", "https://www.snopes.com/feed/", "fact-check"),
     FeedSource("FactCheck.org", "https://www.factcheck.org/feed/", "fact-check"),
     FeedSource("Full Fact", "https://fullfact.org/feed/", "fact-check"),
-    FeedSource("AFP Fact Check", "https://factcheck.afp.com/rss.xml", "fact-check"),
-    FeedSource("Reuters Fact Check", "https://www.reuters.com/arc/outboundfeeds/v3/all/fact-check/?outputType=xml", "fact-check"),
+    FeedSource("USA Today Fact Check", "https://www.usatoday.com/rss/news/factcheck/", "fact-check"),
+    FeedSource("Lead Stories", "https://leadstories.com/atom.xml", "fact-check"),
 ]
 
 NEWS_FEEDS = [
